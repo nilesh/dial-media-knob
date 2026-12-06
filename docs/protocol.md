@@ -138,7 +138,7 @@ off 3 s after the Mac goes to sleep (USB suspend).
 
 | Offset | Size | Field |
 |---|---|---|
-| 0 | 1 | Scene. 0: whatever is showing now. 1: the volume overlay. 2: the skip-next overlay. 3: the seek overlay. 4: the "Controls only" screen |
+| 0 | 1 | Scene. 0: whatever is showing now. 1: the volume overlay. 2: the skip-next overlay. 3: the scrub mode screen. 4: the "Controls only" screen |
 
 An empty payload means scene 0. Scenes 1 to 4 are drawn for the picture only.
 The screen itself does not change.
@@ -164,11 +164,11 @@ ignored.
 
 | Line | Kind | Meaning |
 |---|---|---|
-| `@HELLO proto=4 max=40960 fw=0.5.0` | Reply | Answer to HELLO. `proto` is the protocol version, `max` the largest payload accepted |
+| `@HELLO proto=4 max=40960 fw=0.6.0` | Reply | Answer to HELLO. `proto` is the protocol version, `max` the largest payload accepted |
 | `@ACK type=2 ok=1 bytes=5321 ms=48` | Reply | Frame received with a good CRC and handled. `ok=0` means it arrived intact but could not be used (a JPEG that did not decode, a malformed payload). `ms` is the handling time |
 | `@NAK reason=<why>` | Reply | Frame dropped. Reasons: `crc`, `length` (over the maximum), `version`, `timeout` (frame stalled for 1 s), `type` (unknown type) |
 | `@EVT vol` | Event | The knob was turned. The Mac should read its volume and send VOLUME |
-| `@EVT seek -15` | Event | Press and turn. The Mac should move playback by this many seconds, which can be negative. Several clicks arrive as one event |
+| `@EVT seek -15` | Event | The knob was turned in scrub mode. The Mac should move playback by this many seconds, which can be negative. Several clicks arrive as one event |
 | `@EVT shot <base64>` | Event | Part of a screenshot. See SCREENSHOT |
 
 Every line is at most 63 bytes including the newline, so that it fits the

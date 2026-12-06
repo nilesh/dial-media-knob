@@ -37,7 +37,7 @@ USBHID Hid;
 
 namespace {
 
-const char* const FIRMWARE_NAME = "0.5.0";
+const char* const FIRMWARE_NAME = "0.6.0";
 
 const uint32_t STATUS_POLL_MS = 250;
 const uint32_t HEARTBEAT_MS = 10000;
@@ -115,12 +115,22 @@ const size_t KEY_QUEUE_SIZE = 32;        // extra clicks are dropped when this i
 // The companion re-reads the Mac's volume when it sees "@EVT vol".
 const uint32_t VOLUME_EVENT_GAP_MS = 60;
 
-// Press and turn: holding the button while turning the knob seeks through the
-// track. The companion does the seek when it sees "@EVT seek <seconds>".
+// Button clicks. One click is play/pause. A double click switches the knob
+// between volume and scrub mode. To tell them apart, a single click waits
+// this long for a second press before it acts.
+const uint32_t DOUBLE_CLICK_MS = 350;
+// A press held this long is not a click.
+const uint32_t PRESS_MAX_MS = 1000;
+
+// Scrub mode: the knob moves through the track. The companion does the seek
+// when it sees "@EVT seek <seconds>". The mode ends on a second double click,
+// or by itself after this long without a turn or a click.
+const uint32_t SCRUB_TIMEOUT_MS = 30000;
+// Between two tracks there can be a moment with no known length. Scrub mode
+// only ends when that has lasted this long.
+const uint32_t SCRUB_NO_TRACK_MS = 2500;
 const int SEEK_SECONDS_PER_CLICK = 5;
 const uint32_t SEEK_EVENT_GAP_MS = 120;  // clicks within this are sent as one event
-// A press that is held this long without turning does nothing on release.
-const uint32_t PRESS_MAX_MS = 1000;
 
 // Feedback beeps on the buzzer (G3). Short on purpose. The volume is a setting.
 const uint16_t BEEP_TICK_HZ = 3600;     // one knob click
@@ -130,6 +140,12 @@ const uint16_t BEEP_PRESS_HZ = 2200;    // front button
 const uint16_t BEEP_PRESS_MS = 28;
 const uint16_t BEEP_TAP_HZ = 2800;      // accepted screen tap
 const uint16_t BEEP_TAP_MS = 28;
+const uint16_t BEEP_MODE_LOW_HZ = 2200;   // scrub mode on: low then high. Off: high then low
+const uint16_t BEEP_MODE_HIGH_HZ = 3300;
+const uint16_t BEEP_MODE_MS = 40;
+const uint32_t BEEP_MODE_GAP_MS = 25;     // silence between the two tones
+const uint16_t BEEP_REFUSE_HZ = 1200;     // double click with nothing to scrub
+const uint16_t BEEP_REFUSE_MS = 70;
 
 bool usbMounted = false;
 bool hidReady = false;
@@ -140,6 +156,14 @@ bool encoderHasMoved = false;
 bool buttonDown = false;
 bool pressTurned = false;     // the knob was turned during this press
 uint32_t pressStartMs = 0;
+bool clickPending = false;    // one click seen, waiting to see whether a second follows
+uint32_t clickPendingSinceMs = 0;
+bool ignoreRelease = false;   // this press was the second of a double click
+bool scrubMode = false;
+uint32_t scrubLastUseMs = 0;
+uint32_t scrubLastPossibleMs = 0;  // when there was last a track to scrub
+uint16_t secondBeepHz = 0;    // the second tone of a two-tone beep, waiting its turn
+uint32_t secondBeepAtMs = 0;
 int seekPendingSeconds = 0;   // turned but not yet reported to the companion
 uint32_t lastSeekEventMs = 0;
 uint32_t keysSent = 0;
@@ -173,6 +197,52 @@ void beep(uint16_t hz, uint16_t ms) {
   }
 }
 
+// Two tones, one after the other. The second starts from serviceBeeps.
+void beepPair(uint16_t firstHz, uint16_t thenHz, uint32_t now) {
+  beep(firstHz, BEEP_MODE_MS);
+  secondBeepHz = thenHz;
+  secondBeepAtMs = now + BEEP_MODE_MS + BEEP_MODE_GAP_MS;
+}
+
+void serviceBeeps(uint32_t now) {
+  if (secondBeepHz != 0 && static_cast<int32_t>(now - secondBeepAtMs) >= 0) {
+    beep(secondBeepHz, BEEP_MODE_MS);
+    secondBeepHz = 0;
+  }
+}
+
+void setScrub(bool on, uint32_t now, const char* why) {
+  if (on == scrubMode) {
+    return;
+  }
+  scrubMode = on;
+  scrubLastUseMs = now;
+  scrubLastPossibleMs = now;
+  ui::setScrubMode(on);
+  if (on) {
+    beepPair(BEEP_MODE_LOW_HZ, BEEP_MODE_HIGH_HZ, now);
+  } else {
+    beepPair(BEEP_MODE_HIGH_HZ, BEEP_MODE_LOW_HZ, now);
+  }
+  out::line("[SCRUB] %s: %s", on ? "on" : "off", why);
+}
+
+// Ends scrub mode when it has not been used for a while, and when there is
+// no longer a track to scrub (playback stopped, or the companion went away).
+void updateScrub(uint32_t now) {
+  if (!scrubMode) {
+    return;
+  }
+  if (ui::canSeek(now)) {
+    scrubLastPossibleMs = now;
+  }
+  if (now - scrubLastPossibleMs >= SCRUB_NO_TRACK_MS) {
+    setScrub(false, now, "nothing to scrub");
+  } else if (now - scrubLastUseMs >= SCRUB_TIMEOUT_MS) {
+    setScrub(false, now, "timeout");
+  }
+}
+
 // Any knob turn, press or touch. Restarts the screen-off timer.
 void noteActivity(uint32_t now) { lastActivityMs = now; }
 
@@ -181,6 +251,11 @@ void setScreen(bool on) {
     return;
   }
   screenOn = on;
+  if (!on && scrubMode) {
+    // Silent: the Mac is going to sleep or nobody is there.
+    scrubMode = false;
+    ui::setScrubMode(false);
+  }
   M5Dial.Display.setBrightness(on ? settings.brightness : 0);
   ui::setScreenOn(on);
   out::line("[SCREEN] %s", on ? "on" : "off");
@@ -310,8 +385,11 @@ void readEncoder(uint32_t now) {
     encoderRemainder += up ? -COUNTS_PER_CLICK : COUNTS_PER_CLICK;
     noteActivity(now);
     if (buttonDown) {
-      // Press and turn: seek. The press no longer counts as play/pause.
+      // A hand turning the knob can press it by accident. Not a click.
       pressTurned = true;
+    }
+    if (scrubMode) {
+      scrubLastUseMs = now;
       if (ui::canSeek(now)) {
         const int seconds = up ? SEEK_SECONDS_PER_CLICK : -SEEK_SECONDS_PER_CLICK;
         seekPendingSeconds += seconds;
@@ -333,7 +411,7 @@ void readEncoder(uint32_t now) {
   }
 }
 
-// Reports seek clicks to the companion, several at a time when the knob is
+// Reports scrub clicks to the companion, several at a time when the knob is
 // spun, so that it makes one seek and not a burst of them.
 void reportSeek(uint32_t now) {
   if (seekPendingSeconds != 0 && now - lastSeekEventMs >= SEEK_EVENT_GAP_MS) {
@@ -344,8 +422,9 @@ void reportSeek(uint32_t now) {
 }
 
 void readButtonAndTouch(uint32_t now) {
-  // Play/pause happens when the button comes back up, not when it goes down,
-  // because a press may turn out to be the start of a press-and-turn seek.
+  // A click is a short press and release. One click is play/pause, but it
+  // waits DOUBLE_CLICK_MS first: if the button goes down again in that time,
+  // the two make a double click, which switches scrub mode on or off.
   if (M5Dial.BtnA.wasPressed()) {
     buttonDown = true;
     pressTurned = false;
@@ -354,19 +433,41 @@ void readButtonAndTouch(uint32_t now) {
     lastButtonEventMs = now;
     noteActivity(now);
     touchSawButton = true;
+    if (clickPending) {
+      clickPending = false;
+      ignoreRelease = true;
+      if (scrubMode) {
+        setScrub(false, now, "double click");
+      } else if (ui::canSeek(now)) {
+        setScrub(true, now, "double click");
+      } else {
+        beep(BEEP_REFUSE_HZ, BEEP_REFUSE_MS);
+        out::line("[BTN] double click: nothing to scrub");
+      }
+    }
   }
   if (M5Dial.BtnA.wasReleased()) {
     buttonDown = false;
     lastButtonEventMs = now;
-    if (pressTurned) {
-      out::line("[BTN] up after a seek");
+    if (ignoreRelease) {
+      ignoreRelease = false;
+    } else if (pressTurned) {
+      out::line("[BTN] up: knob turned, ignored");
     } else if (now - pressStartMs > PRESS_MAX_MS) {
       out::line("[BTN] up: held too long, ignored");
     } else {
       beep(BEEP_PRESS_HZ, BEEP_PRESS_MS);
-      queueKey(CONSUMER_CONTROL_PLAY_PAUSE, "play/pause");
-      out::line("[BTN] click: play/pause");
+      clickPending = true;
+      clickPendingSinceMs = now;
     }
+  }
+  if (clickPending && now - clickPendingSinceMs >= DOUBLE_CLICK_MS) {
+    clickPending = false;
+    if (scrubMode) {
+      scrubLastUseMs = now;
+    }
+    queueKey(CONSUMER_CONTROL_PLAY_PAUSE, "play/pause");
+    out::line("[BTN] click: play/pause");
   }
 
   const auto touch = M5Dial.Touch.getDetail();
@@ -649,6 +750,8 @@ void loop() {
   reportSeek(now);
   rtcStage = STAGE_BUTTON_TOUCH;
   readButtonAndTouch(now);
+  updateScrub(now);
+  serviceBeeps(now);
   rtcStage = STAGE_KEYS;
   serviceKeyQueue(now);
 

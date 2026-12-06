@@ -2,7 +2,7 @@
 
 A USB media knob for the Mac, built on the [M5Stack Dial](https://docs.m5stack.com/en/core/M5Dial) (K130).
 Turn it for volume, press it to play or pause, tap the screen to skip, and
-press and turn to scrub through a track. The round screen shows the album art
+double-click to turn the knob into a scrub wheel. The round screen shows the album art
 of whatever the Mac is playing.
 
 <p align="center">
@@ -33,8 +33,9 @@ tool to suggest the knob.
 | Action | Result |
 |---|---|
 | Turn the knob | Volume up or down, one step per click |
-| Press the knob and release | Play or pause |
-| Press, hold and turn | Scrub through the track, 5 seconds per click |
+| Click the knob | Play or pause |
+| Double-click the knob | Scrub mode on or off |
+| Turn the knob in scrub mode | Move through the track, 5 seconds per click |
 | Tap the centre of the screen | Play or pause |
 | Tap the left third | Previous track |
 | Tap the right third | Next track |
@@ -42,9 +43,17 @@ tool to suggest the knob.
 Each accepted action gives a short beep. Touches during a knob turn or a
 press are ignored, so a hand on the knob does not skip tracks.
 
-Play/pause fires when the knob comes back up, not when it goes down. That is
-how the Dial tells a plain press from the start of a press-and-turn. A press
-held longer than a second without turning does nothing.
+**Scrub mode.** A double click switches the knob from volume to scrubbing.
+The screen shows the position for as long as the mode is on, and two rising
+tones mark the switch. A second double click goes back to volume, with two
+falling tones. The mode also ends by itself after 30 seconds without a turn
+or a click. Clicks and taps work as usual while it is on. If there is nothing
+to scrub (nothing playing, a live stream, or the Mac app not running), a
+double click gives one low tone and changes nothing.
+
+A single click acts about a third of a second after the knob comes back up.
+The Dial waits that long to see whether a second click follows. A tap on the
+centre of the screen plays or pauses without the wait.
 
 ## Screens
 
@@ -56,7 +65,7 @@ held longer than a second without turning does nothing.
   </tr>
   <tr>
     <td align="center"><img src="docs/images/volume.png" width="200" alt=""><br><b>Volume</b><br>The Mac's real volume, for 1.5 s after a turn</td>
-    <td align="center"><img src="docs/images/seek.png" width="200" alt=""><br><b>Seek</b><br>The new position, during press and turn</td>
+    <td align="center"><img src="docs/images/scrub.png" width="200" alt=""><br><b>Scrub</b><br>The position, while scrub mode is on</td>
     <td align="center"><img src="docs/images/skip.png" width="200" alt=""><br><b>Skip</b><br>An arrow on the tapped side, for 0.5 s</td>
   </tr>
   <tr>

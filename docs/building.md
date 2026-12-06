@@ -84,7 +84,7 @@ again to get the prompt back.
 ### Check it without the app
 
 - Turn the knob: the Mac's volume changes and the volume overlay shows + or -.
-- Press and release: music plays or pauses.
+- Click: music plays or pauses.
 - Tap left or right: previous or next track.
 - The screen shows "Controls only".
 
@@ -96,10 +96,12 @@ These are at the top of `firmware/src/main.cpp`:
 |---|---|---|
 | `COUNTS_PER_CLICK` | 4 | Encoder counts per felt click |
 | `CLOCKWISE_SIGN` | 1 | Set to -1 if clockwise lowers the volume |
+| `DOUBLE_CLICK_MS` | 350 | Longest gap between the two clicks of a double click. A single click waits this long before it acts |
+| `SCRUB_TIMEOUT_MS` | 30000 | Scrub mode ends after this long without a turn or a click |
 | `SEEK_SECONDS_PER_CLICK` | 5 | Scrub distance per click |
 | `TAP_MAX_MS` | 400 | A touch held longer is not a tap |
 | `ZONE_PREVIOUS_MAX_X`, `ZONE_NEXT_MIN_X` | 79, 160 | Edges of the three tap zones |
-| `PRESS_MAX_MS` | 1000 | A longer press without turning is ignored |
+| `PRESS_MAX_MS` | 1000 | A press held longer is not a click |
 
 There are no Wi-Fi credentials, tokens or other secrets anywhere in this
 project. The Dial's radios are not used.
@@ -180,8 +182,8 @@ cd companion
 ```
 
 The command puts the built-in test image and a made-up track on the Dial,
-then asks for each screen in turn. For screens that normally show only for a
-moment (volume, seek, skip) and for "Controls only", the firmware draws the
+then asks for each screen in turn. For screens that normally need a hand on
+the controls (volume, scrub, skip) and for "Controls only", the firmware draws the
 screen on request without waiting for the real event. Each picture takes
 about 1.5 seconds.
 
@@ -237,7 +239,9 @@ Start with the log: **Open Log** in the app's menu. Lines that start with
 | Volume overlay shows + or - with no number | The Mac's current output has no software volume (some HDMI and USB audio devices), or the app is not running. The keys are still sent |
 | Art is missing for a track | The playing app gave none. The Dial shows a plain dark background with the title |
 | Title shows in the Dial's plain font for a moment | The Mac-drawn title arrives a fraction of a second after the track details. If it never arrives, the Dial falls back to its built-in font after 0.6 s |
-| Press and turn does nothing | The track has no known length (a live stream), or the playing app does not accept seek commands |
+| A double click gives one low tone | There is nothing to scrub: nothing is playing, the track has no known length (a live stream), or the app is not running |
+| Scrub mode shows a new position but playback does not move | The playing app does not accept seek commands. The Dial goes back to the real position after about a second |
+| Play/pause feels slightly late | A single click waits 0.35 s for a possible second click. Lower `DOUBLE_CLICK_MS`, or tap the centre of the screen |
 | The Dial restarted by itself | The firmware restarts if its USB link stays stuck for 8 s or its main loop stops for 5 s. The next connection logs the reason on the `[DIAG]` line: `why=1` serial stuck, `why=2` media keys stuck, `reset=` the chip's own reset reason |
 | Nothing is shown as playing although music is on | macOS did not report a now-playing app. Check with `dial-companion now`. If that prints nothing on a new macOS version, the private framework the reader depends on may have changed |
 
@@ -250,4 +254,5 @@ Start with the log: **Open Log** in the app's menu. Lines that start with
 | `[UI] last frame took 15 ms` | Time to compose and push one full frame |
 | `[UI] art=1 band=1 heap=... largest=...` | Whether the two screen buffers were allocated at start |
 | `[BTN]`, `[TOUCH]` | Button presses and touches, with the reason a touch was or was not taken as a tap |
+| `[SCRUB] on: double click` | Scrub mode switching, with the reason (double click, timeout, nothing to scrub) |
 | `[HID]`, `[USB]`, `[SCREEN]` | A key that could not be sent, USB state changes, the screen turning on or off |

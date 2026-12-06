@@ -1,4 +1,4 @@
-// Screens for the Dial Media Knob: now playing, paused, volume, seek, skip,
+// Screens for the Dial Media Knob: now playing, paused, volume, scrub, skip,
 // nothing playing (with an optional clock) and controls only.
 //
 // The UI holds the state it is told about and redraws when something changes.
@@ -53,9 +53,13 @@ void knobTurned(int direction, uint32_t now);
 // True when a track with a known length is on screen, so seeking makes sense.
 bool canSeek(uint32_t now);
 
-// The knob was turned while pressed. Moves the shown position at once and
-// shows the seek overlay. The companion does the real seek.
+// One knob click in scrub mode. Moves the shown position at once. The
+// companion does the real seek.
 void seekBy(int seconds, uint32_t now);
+
+// Scrub mode: the knob moves through the track, and the screen shows the
+// position for as long as the mode is on.
+void setScrubMode(bool on);
 
 // An accepted skip tap. direction is +1 (next) or -1 (previous).
 void skipTapped(int direction, uint32_t now);

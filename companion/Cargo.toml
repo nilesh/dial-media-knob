@@ -1,6 +1,6 @@
 [package]
 name = "dial-companion"
-version = "0.5.0"
+version = "0.6.0"
 edition = "2021"
 description = "Mac companion for the Dial Media Knob: a menu bar app that keeps the Dial showing what is playing"
 license = "MIT"

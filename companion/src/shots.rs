@@ -137,7 +137,7 @@ pub fn save_demo_set(dial: &mut Dial, folder: &Path) -> Result<()> {
 
     save(dial, protocol::SCENE_CURRENT, "now-playing.png")?;
     save(dial, protocol::SCENE_VOLUME, "volume.png")?;
-    save(dial, protocol::SCENE_SEEK, "seek.png")?;
+    save(dial, protocol::SCENE_SEEK, "scrub.png")?;
     save(dial, protocol::SCENE_SKIP_NEXT, "skip.png")?;
 
     let art_only = Config {

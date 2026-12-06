@@ -50,7 +50,7 @@ const int BLEND_PER_STEP = 32 / STEPS_PER_PIXEL;  // blend weights are out of 32
 
 const uint32_t LINK_TIMEOUT_MS = 6000;  // companion sends something every 2 s
 const uint32_t VOLUME_SHOW_MS = 1500;
-const uint32_t SEEK_SHOW_MS = 1500;
+const uint32_t SEEK_HOLD_MS = 1200;     // after a scrub click, trust the Dial's position this long
 const uint32_t SKIP_SHOW_MS = 500;
 const uint32_t LABEL_WAIT_MS = 600;     // how long to hold back built-in text for a label
 const uint32_t MIN_FRAME_MS = 33;
@@ -121,8 +121,10 @@ int volumeDirection = 0;
 bool volumeOverlay = false;
 uint32_t volumeShownMs = 0;
 
-bool seekOverlay = false;
-uint32_t seekShownMs = 0;
+bool scrubMode = false;       // the knob scrubs through the track; the position is on screen
+bool localSeek = false;       // the position was moved here and the Mac may not have caught up
+uint32_t localSeekMs = 0;
+int lastScrubSecond = -1;
 
 int skipDirection = 0;
 bool skipOverlay = false;
@@ -437,9 +439,10 @@ void drawVolume(LovyanGFX& g, int oy) {
 }
 
 void drawSeek(LovyanGFX& g, int oy, uint32_t now) {
-  text(g, &fonts::FreeSans9pt7b, "Seek", 72 - oy, COLOUR_TEXT_SOFT);
+  text(g, &fonts::FreeSans9pt7b, "Scrub", 72 - oy, COLOUR_TEXT_SOFT);
   text(g, &fonts::DejaVu40, clockText(elapsedMs(now)), 116 - oy, COLOUR_WHITE);
   text(g, &fonts::FreeSans9pt7b, String("of ") + clockText(durationMs), 156 - oy, COLOUR_TEXT_SOFT);
+  text(g, &fonts::efontJA_14, "Double-click to exit", 192 - oy, COLOUR_TEXT_DIM);
 }
 
 void drawNothingPlaying(LovyanGFX& g, int oy) {
@@ -489,7 +492,7 @@ bool useLabel(uint32_t now) {
 // Builds one strip of the frame: background first, then everything on top.
 void composeBand(int top, Screen screen, uint32_t now) {
   const bool showArt = screen == Screen::NowPlaying && artLoaded;
-  const bool overlay = volumeOverlay || seekOverlay;
+  const bool overlay = volumeOverlay || scrubMode;
   const bool titleShown = showTitle && playing && !overlay;
   auto* out = static_cast<uint16_t*>(band.getBuffer());
 
@@ -518,7 +521,7 @@ void composeBand(int top, Screen screen, uint32_t now) {
     drawVolume(band, top);
     return;
   }
-  if (seekOverlay && screen == Screen::NowPlaying) {
+  if (scrubMode && screen == Screen::NowPlaying) {
     drawRing(band, top, now);
     drawSeek(band, top, now);
     return;
@@ -681,7 +684,8 @@ void setAccent(bool fromArt, uint8_t red, uint8_t green, uint8_t blue) {
 
 void setTrack(const String& title, const String& artist, bool nowPlaying, bool durationKnown,
               uint32_t duration, uint32_t elapsed, bool labelFollows, uint32_t now) {
-  if (idle || title != trackTitle || artist != trackArtist) {
+  const bool sameTrack = !idle && title == trackTitle && artist == trackArtist;
+  if (!sameTrack) {
     trackTitle = title;
     trackArtist = artist;
     if (bandReady) {
@@ -696,12 +700,21 @@ void setTrack(const String& title, const String& artist, bool nowPlaying, bool d
     dirty = true;
   }
   if (nowPlaying != playing) {
+    // Fix the position first: it is worked out differently when paused.
+    elapsedAtSyncMs = elapsedMs(now);
+    syncMs = now;
     playing = nowPlaying;
     dirty = true;
   }
   idle = false;
   hasDuration = durationKnown;
   durationMs = duration;
+  // Just after a scrub click the Mac may still report the old position. Keep
+  // the one shown here until it has had time to catch up.
+  if (sameTrack && localSeek && now - localSeekMs < SEEK_HOLD_MS) {
+    return;
+  }
+  localSeek = false;
   elapsedAtSyncMs = elapsed;
   syncMs = now;
 }
@@ -767,7 +780,6 @@ void knobTurned(int direction, uint32_t now) {
   }
   volumeOverlay = true;
   volumeShownMs = now;
-  seekOverlay = false;
   dirty = true;
 }
 
@@ -788,10 +800,20 @@ void seekBy(int seconds, uint32_t now) {
   }
   elapsedAtSyncMs = static_cast<uint32_t>(position);
   syncMs = now;
-  seekOverlay = true;
-  seekShownMs = now;
-  volumeOverlay = false;
+  localSeek = true;
+  localSeekMs = now;
   dirty = true;
+}
+
+void setScrubMode(bool on) {
+  if (on != scrubMode) {
+    scrubMode = on;
+    lastScrubSecond = -1;
+    if (on) {
+      volumeOverlay = false;
+    }
+    dirty = true;
+  }
 }
 
 void skipTapped(int direction, uint32_t now) {
@@ -824,7 +846,6 @@ void setScreenOn(bool on) {
   if (on && !screenOn) {
     // Nothing was drawn while the screen was off. Start clean.
     volumeOverlay = false;
-    seekOverlay = false;
     skipOverlay = false;
     dirty = true;
   }
@@ -839,9 +860,13 @@ void tick(uint32_t now) {
     volumeOverlay = false;
     dirty = true;
   }
-  if (seekOverlay && now - seekShownMs >= SEEK_SHOW_MS) {
-    seekOverlay = false;
-    dirty = true;
+  if (scrubMode) {
+    // The position on screen counts up while the track plays.
+    const int second = static_cast<int>(elapsedMs(now) / 1000);
+    if (second != lastScrubSecond) {
+      lastScrubSecond = second;
+      dirty = true;
+    }
   }
   if (skipOverlay && now - skipShownMs >= SKIP_SHOW_MS) {
     skipOverlay = false;
@@ -883,7 +908,7 @@ bool capture(uint8_t scene, uint32_t now, bool (*sink)(const uint8_t* bytes, siz
   }
   // Remember everything the scene changes, and put it back afterwards.
   const bool savedVolume = volumeOverlay;
-  const bool savedSeek = seekOverlay;
+  const bool savedScrub = scrubMode;
   const bool savedSkip = skipOverlay;
   const int savedSkipDirection = skipDirection;
   const int savedStepsX = drawnStepsX;
@@ -891,7 +916,7 @@ bool capture(uint8_t scene, uint32_t now, bool (*sink)(const uint8_t* bytes, siz
 
   Screen screen = currentScreen(now);
   volumeOverlay = scene == SCENE_VOLUME;
-  seekOverlay = scene == SCENE_SEEK;
+  scrubMode = scene == SCENE_SEEK;
   skipOverlay = scene == SCENE_SKIP_NEXT;
   skipDirection = 1;
   drawnStepsX = 0;  // art centred, so every screenshot lines up
@@ -907,7 +932,7 @@ bool capture(uint8_t scene, uint32_t now, bool (*sink)(const uint8_t* bytes, siz
   }
 
   volumeOverlay = savedVolume;
-  seekOverlay = savedSeek;
+  scrubMode = savedScrub;
   skipOverlay = savedSkip;
   skipDirection = savedSkipDirection;
   drawnStepsX = savedStepsX;

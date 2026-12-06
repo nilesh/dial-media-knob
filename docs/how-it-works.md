@@ -32,8 +32,8 @@ HID interface and a serial (CDC) interface.
   never asks the Mac what is playing.
 
 The one control that does not go through HID is scrubbing. There is no media
-key for "jump 5 seconds", so the Dial reports press-and-turn clicks to the app
-over serial, and the app asks macOS to seek.
+key for "jump 5 seconds", so the Dial reports scrub clicks to the app over
+serial, and the app asks macOS to seek.
 
 ## Firmware
 
@@ -57,8 +57,9 @@ clicks or block the loop.
 | Input | Handling |
 |---|---|
 | Knob | The encoder gives 4 counts per felt click. Counts are added up and each full click sends one volume key. A part-click left over for 400 ms is thrown away |
-| Press | Play/pause is sent when the button comes up, unless the knob turned during the press or the press lasted over a second |
-| Press and turn | Each click moves the shown position by 5 s at once. The clicks are added up and reported to the Mac every 120 ms as one `@EVT seek` line, so a fast spin becomes one seek |
+| Click | A press and release under a second, with no knob turn during it. The firmware then waits 350 ms. If the button goes down again in that time it is a double click. If not, play/pause is sent |
+| Double click | Switches scrub mode on or off, at the moment the second press goes down. Scrub mode needs a track with a known length on screen. It ends after 30 s without a turn or a click, and 2.5 s after there stops being a track to scrub |
+| Knob in scrub mode | Each click moves the shown position by 5 s at once. The clicks are added up and reported to the Mac every 120 ms as one `@EVT seek` line, so a fast spin becomes a few seeks and not dozens. For 1.2 s after a click the Dial keeps its own position and ignores the one the Mac reports, which may not have caught up yet |
 | Touch | A touch counts as a tap if it lasts under 400 ms and moves under 30 pixels. Its starting x picks the zone: left third previous, right third next, centre play/pause. Touches within 350 ms of a button event or 300 ms of a knob turn are ignored, because pressing or gripping the knob brushes the screen |
 
 ### Drawing
@@ -186,7 +187,10 @@ Four times a second the engine:
 Between passes it reads lines from the Dial. `@EVT vol` makes it read the
 Mac's volume shortly afterwards (twice, at 80 ms and 350 ms, because macOS
 applies a key press with a short delay) and send VOLUME. `@EVT seek` makes it
-seek.
+seek. The new position is the reported one plus the seconds asked for. If
+another seek went out less than a second earlier, it starts from that seek's
+target instead, because the reported position can lag behind and quick turns
+would otherwise lose steps.
 
 If the port disappears, the engine drops the connection and looks for the Dial
 again every 2 seconds. Unplugging, replugging, flashing and Mac sleep all

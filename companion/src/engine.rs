@@ -23,6 +23,9 @@ const POLL_INTERVAL: Duration = Duration::from_millis(250);
 /// Track details are re-sent this often even when nothing changed. It keeps
 /// the Dial's progress ring in step and tells the Dial the companion is alive.
 const KEEPALIVE_INTERVAL: Duration = Duration::from_secs(2);
+/// After a seek, the Mac's reported position can lag for a moment. A further
+/// seek within this time starts from where the last one aimed.
+const SEEK_CHAIN_WINDOW: Duration = Duration::from_millis(1000);
 /// A new track's artwork often arrives a moment after its title. Wait this
 /// long before deciding the track has none.
 const ART_GRACE: Duration = Duration::from_millis(1500);
@@ -194,6 +197,8 @@ struct Session {
     idle_clock: Option<ClockText>,
     /// Seconds to seek by, added up from the Dial's seek events.
     seek_pending: i32,
+    /// Where the last seek aimed, and when.
+    seek_target: Option<(f64, Instant)>,
 }
 
 impl Session {
@@ -216,6 +221,7 @@ impl Session {
             settings: None,
             idle_clock: None,
             seek_pending: 0,
+            seek_target: None,
         })
     }
 
@@ -278,20 +284,27 @@ impl Session {
         }
     }
 
-    /// Press and turn on the Dial: move playback by the seconds asked for.
+    /// The Dial's knob in scrub mode: move playback by the seconds asked for.
     fn seek(&mut self, source: &Source) {
         let seconds = std::mem::take(&mut self.seek_pending);
         let Some(snapshot) = source.snapshot() else {
             return;
         };
-        let mut target = snapshot.elapsed.unwrap_or(0.0) + seconds as f64;
-        if let Some(duration) = snapshot.duration {
-            // Stop a second short of the end, so a long spin does not skip the track.
-            target = target.min(duration - 1.0);
-        }
-        let target = target.max(0.0);
+        let now = Instant::now();
+        let recent = self
+            .seek_target
+            .filter(|(_, at)| now.duration_since(*at) < SEEK_CHAIN_WINDOW)
+            .map(|(position, at)| (position, now.duration_since(at).as_secs_f64()));
+        let target = seek_position(
+            snapshot.elapsed.unwrap_or(0.0),
+            recent,
+            snapshot.playing,
+            snapshot.duration,
+            seconds,
+        );
         log!("seek {seconds:+} s to {target:.0} s");
         source.seek(target);
+        self.seek_target = Some((target, now));
     }
 
     /// Sends the settings if they changed. Returns the clock style, which is
@@ -428,6 +441,28 @@ impl Session {
 }
 
 /// True when the Mac reports a player but nothing worth showing.
+/// Where to move playback to. `reported` is the position the Mac gives now.
+/// `recent` is the target of a seek made a moment ago and how long ago that
+/// was: the Mac may not have caught up with it, so it is the better start.
+fn seek_position(
+    reported: f64,
+    recent: Option<(f64, f64)>,
+    playing: bool,
+    duration: Option<f64>,
+    seconds: i32,
+) -> f64 {
+    let start = match recent {
+        Some((target, age)) => target + if playing { age } else { 0.0 },
+        None => reported,
+    };
+    let mut target = start + seconds as f64;
+    if let Some(duration) = duration {
+        // Stop a second short of the end, so a long spin does not skip the track.
+        target = target.min(duration - 1.0);
+    }
+    target.max(0.0)
+}
+
 fn is_empty(snapshot: &Snapshot) -> bool {
     snapshot.title.is_empty() && snapshot.artist.is_empty() && snapshot.art_id.is_none()
 }
@@ -455,6 +490,28 @@ mod tests {
     fn menu_text_describes_the_track() {
         assert_eq!(status("Passage", "mell-\u{f8}", true).menu_text(), "Playing: Passage, mell-\u{f8}");
         assert_eq!(status("Passage", "", false).menu_text(), "Paused: Passage");
+    }
+
+    #[test]
+    fn seek_starts_from_the_reported_position() {
+        assert_eq!(seek_position(60.0, None, true, Some(240.0), 5), 65.0);
+        assert_eq!(seek_position(60.0, None, true, Some(240.0), -15), 45.0);
+    }
+
+    #[test]
+    fn quick_seeks_build_on_each_other() {
+        // The Mac still reports 60 s, but a seek to 65 s went out 0.2 s ago.
+        let target = seek_position(60.2, Some((65.0, 0.2)), true, Some(240.0), 5);
+        assert!((target - 70.2).abs() < 1e-9);
+        // Paused: the position does not move on between seeks.
+        assert_eq!(seek_position(60.0, Some((65.0, 0.2)), false, Some(240.0), 5), 70.0);
+    }
+
+    #[test]
+    fn seek_stays_inside_the_track() {
+        assert_eq!(seek_position(3.0, None, true, Some(240.0), -10), 0.0);
+        assert_eq!(seek_position(236.0, None, true, Some(240.0), 10), 239.0);
+        assert_eq!(seek_position(236.0, None, true, None, 10), 246.0);
     }
 
     #[test]

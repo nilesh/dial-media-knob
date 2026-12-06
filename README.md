@@ -146,6 +146,10 @@ playing. Full steps, the command-line tools and troubleshooting are in
 The app has no Dock icon. Its menu shows whether the Dial is connected and
 what is playing, and holds the settings:
 
+<p align="center">
+  <img src="docs/images/menu-bar-app.png" width="315" alt="The app's menu, open from its knob icon in the menu bar">
+</p>
+
 | Setting | Choices | Default |
 |---|---|---|
 | Brightness | Low, Medium, High | Medium |

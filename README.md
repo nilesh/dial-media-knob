@@ -193,3 +193,7 @@ docs/
   so build it on the Mac that will run it.
 - **No battery.** The Dial has a battery connector, but this build does not
   use sleep modes and has not been tested on battery.
+
+## License
+
+[MIT](LICENSE).

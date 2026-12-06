@@ -6,11 +6,12 @@ double-click to turn the knob into a scrub wheel. The round screen shows the alb
 of whatever the Mac is playing.
 
 <p align="center">
-  <img src="docs/images/photos/dial-volume.jpg" width="250" alt="The Dial showing the volume">
-  <img src="docs/images/photos/dial-scrub.jpg" width="250" alt="The Dial in scrub mode">
-  <img src="docs/images/photos/dial-paused.jpg" width="250" alt="The Dial showing a paused track">
+  <img src="docs/images/photos/dial-now-playing.jpg" width="200" alt="The Dial showing the track that is playing">
+  <img src="docs/images/photos/dial-volume.jpg" width="200" alt="The Dial showing the volume">
+  <img src="docs/images/photos/dial-scrub.jpg" width="200" alt="The Dial in scrub mode">
+  <img src="docs/images/photos/dial-paused.jpg" width="200" alt="The Dial showing a paused track">
 </p>
-<p align="center"><sub>The Dial running this firmware: volume, scrub mode and paused.</sub></p>
+<p align="center"><sub>The Dial running this firmware: now playing, volume, scrub mode and paused.</sub></p>
 
 The [Dial](https://docs.m5stack.com/en/core/M5Dial) is a palm-sized knob with
 a 1.28 inch round touchscreen in the middle. The outer ring turns, and the

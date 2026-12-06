@@ -6,10 +6,15 @@ double-click to turn the knob into a scrub wheel. The round screen shows the alb
 of whatever the Mac is playing.
 
 <p align="center">
-  <img src="docs/images/now-playing.png" width="230" alt="Now playing screen">
-  <img src="docs/images/volume.png" width="230" alt="Volume screen">
-  <img src="docs/images/clock.png" width="230" alt="Clock screen">
+  <img src="docs/images/photos/dial-volume.jpg" width="250" alt="The Dial showing the volume">
+  <img src="docs/images/photos/dial-scrub.jpg" width="250" alt="The Dial in scrub mode">
+  <img src="docs/images/photos/dial-paused.jpg" width="250" alt="The Dial showing a paused track">
 </p>
+<p align="center"><sub>The Dial running this firmware: volume, scrub mode and paused.</sub></p>
+
+The [Dial](https://docs.m5stack.com/en/core/M5Dial) is a palm-sized knob with
+a 1.28 inch round touchscreen in the middle. The outer ring turns, and the
+whole face presses down as a button.
 
 There are two parts in this repository:
 
@@ -23,20 +28,12 @@ There are two parts in this repository:
 The controls work without the app, on any computer that accepts USB media
 keys. The app adds everything on the screen.
 
-## The device
-
-<p align="center">
-  <a href="https://docs.m5stack.com/en/core/M5Dial"><img src="https://static-cdn.m5stack.com/resource/docs/products/core/M5Dial/img-2afd549e-8af8-47b4-823a-e90e063a0139.webp" width="340" alt="The M5Stack Dial"></a>
-</p>
-<p align="center"><sub>The M5Stack Dial. Photo &copy; M5Stack, shown from their <a href="https://docs.m5stack.com/en/core/M5Dial">product page</a>.</sub></p>
-
-The Dial is a palm-sized knob with a 1.28 inch round touchscreen in the
-middle. The outer ring turns, and the whole face presses down as a button.
-
-The screen pictures on this page were read back from the Dial's own screen
-buffer over USB (see [Taking screenshots](docs/building.md#taking-screenshots)),
-with a made-up track and test image. The dark rim around each one is drawn by
-the tool to suggest the knob.
+The photos on this page are of the real device. The album covers visible in
+them belong to their owners. The pictures in the [Screens](#screens) section
+were read back from the Dial's own screen buffer over USB (see
+[Taking screenshots](docs/building.md#taking-screenshots)), with a made-up
+track and test image. The dark rim around those is drawn by the tool to
+suggest the knob.
 
 ## Controls
 
@@ -52,6 +49,12 @@ the tool to suggest the knob.
 
 Each accepted action gives a short beep. Touches during a knob turn or a
 press are ignored, so a hand on the knob does not skip tracks.
+
+<p align="center">
+  <img src="docs/images/photos/dial-skip-previous.jpg" width="250" alt="The Dial after a tap on the left: previous track">
+  <img src="docs/images/photos/dial-skip-next.jpg" width="250" alt="The Dial after a tap on the right: next track">
+</p>
+<p align="center"><sub>A tap on the left or right third skips a track. The arrow shows for half a second.</sub></p>
 
 **Scrub mode.** A double click switches the knob from volume to scrubbing.
 The screen shows the position for as long as the mode is on, and two rising

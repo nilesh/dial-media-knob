@@ -1,0 +1,9 @@
+# PlatformIO
+firmware/.pio/
+firmware/.vscode/
+
+# Rust
+companion/target/
+
+# macOS
+.DS_Store

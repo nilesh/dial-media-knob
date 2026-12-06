@@ -23,10 +23,20 @@ There are two parts in this repository:
 The controls work without the app, on any computer that accepts USB media
 keys. The app adds everything on the screen.
 
-All pictures on this page were read back from the Dial's own screen buffer
-over USB (see [Taking screenshots](docs/building.md#taking-screenshots)), with
-a made-up track and test image. The dark rim around each one is drawn by the
-tool to suggest the knob.
+## The device
+
+<p align="center">
+  <a href="https://docs.m5stack.com/en/core/M5Dial"><img src="https://static-cdn.m5stack.com/resource/docs/products/core/M5Dial/img-2afd549e-8af8-47b4-823a-e90e063a0139.webp" width="340" alt="The M5Stack Dial"></a>
+</p>
+<p align="center"><sub>The M5Stack Dial. Photo &copy; M5Stack, shown from their <a href="https://docs.m5stack.com/en/core/M5Dial">product page</a>.</sub></p>
+
+The Dial is a palm-sized knob with a 1.28 inch round touchscreen in the
+middle. The outer ring turns, and the whole face presses down as a button.
+
+The screen pictures on this page were read back from the Dial's own screen
+buffer over USB (see [Taking screenshots](docs/building.md#taking-screenshots)),
+with a made-up track and test image. The dark rim around each one is drawn by
+the tool to suggest the knob.
 
 ## Controls
 
